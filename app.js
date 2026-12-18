@@ -129,7 +129,7 @@ function finish(){
   el.innerHTML = (A(id).done
     ? '<div class="panel good"><h3>' + n + " is done. Thank you!</h3><p>You can still add or change anything.</p>" + (next ? '<button type="button" class="btn" data-next>Go to ' + esc(say(next.id)) + "</button>" : "") + '<div class="redo"><button type="button" class="link" data-reopen>Mark as not done</button><button type="button" class="link" data-restart>Start over</button></div></div>'
     : (erased[id] ? '<div class="panel"><p>Your earlier answer was erased. <button type="button" class="link" data-undo>Bring it back</button></p></div>' : "") + '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
-    '<p class="remove"><button type="button" class="link" data-remove>We don\'t deliver here. Remove ' + n + ' from my list</button></p>' +
+    '<p class="remove"><button type="button" class="link" data-remove>Remove ' + n + ' from my list</button></p>' +
     '<p class="small">Please only share names and stories you have permission to use, and tell us about anything we should keep off the website.</p>';
   var d = $("[data-done]", el), x = $("[data-next]", el);
   if (d) d.addEventListener("click", function(){ markDone(id); });
@@ -145,7 +145,7 @@ function finish(){
   var rm = $("[data-remove]", el);
   if (rm) rm.addEventListener("click", function(){
     if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
-    if (!rm.dataset.sure){ rm.dataset.sure = "1"; rm.textContent = "Tap again to remove " + say(id); setTimeout(function(){ if (rm.isConnected){ delete rm.dataset.sure; rm.textContent = "We don't deliver here. Remove " + say(id) + " from my list"; } }, 5000); return; }
+    if (!rm.dataset.sure){ rm.dataset.sure = "1"; rm.textContent = "Tap again to remove " + say(id); setTimeout(function(){ if (rm.isConnected){ delete rm.dataset.sure; rm.textContent = "Remove " + say(id) + " from my list"; } }, 5000); return; }
     A(id).removed = true; save(id, true);
     var to = live()[0]; if (to) openCity(to.id, true); else { S.cur = ""; tabs(); document.getElementById("city").innerHTML = ""; document.getElementById("tabs").scrollIntoView({ block: "start" }); }
   });
