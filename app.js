@@ -25,6 +25,7 @@ function A(id){ return S.a[id] || (S.a[id] = { text: "" }); }
 function city(id){ return S.cities.filter(function(c){ return c.id === id; })[0]; }
 function name(id){ var n = A(id).name; return (n === undefined ? city(id).name : n).trim(); }
 function say(id){ return name(id) || "this city"; }
+function live(){ return S.cities.filter(function(c){ return !A(c.id).removed; }); }
 function clock(s){ return Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2); }
 
 /* ---------- Saving ---------- */
@@ -38,17 +39,17 @@ function merge(base, mine, theirs){
 }
 function setText(id, t){ A(id).text = t; var x = $("#box"); if (id === S.cur && x && x.value !== t){ x.value = t; grow(x); } if (id === S.cur) quick(); }
 function draft(id, on){
-  try { if (on) localStorage.setItem("fq." + backend.token + "." + id, JSON.stringify({ text: A(id).text, name: A(id).name, done: !!A(id).done, base: A(id).base || "" })); else localStorage.removeItem("fq." + backend.token + "." + id); } catch (e) {}
+  try { if (on) localStorage.setItem("fq." + backend.token + "." + id, JSON.stringify({ text: A(id).text, name: A(id).name, done: !!A(id).done, removed: !!A(id).removed, base: A(id).base || "" })); else localStorage.removeItem("fq." + backend.token + "." + id); } catch (e) {}
 }
 function save(id, now){ draft(id, true); clearTimeout(timers[id]); tell(id, "", "Saving"); timers[id] = setTimeout(function(){ push(id); }, now ? 0 : 900); }
 function push(id){
   if (busy[id]){ again[id] = true; return; }
-  var a = A(id), sent = a.text, done = !!a.done, nm = a.name; busy[id] = true; again[id] = false;
-  backend.save(id, { text: sent, name: name(id), done: done, base: a.base || "" }).then(function(r){
+  var a = A(id), sent = a.text, done = !!a.done, gone = !!a.removed, nm = a.name; busy[id] = true; again[id] = false;
+  backend.save(id, { text: sent, name: name(id), done: done, removed: gone, base: a.base || "" }).then(function(r){
     busy[id] = false;
     if (r.conflict){ setText(id, merge(a.base || "", a.text, r.text)); a.base = r.text; return push(id); }
     a.base = sent;
-    if (again[id] || a.text !== sent || !!a.done !== done || a.name !== nm) return push(id);
+    if (again[id] || a.text !== sent || !!a.done !== done || !!a.removed !== gone || a.name !== nm) return push(id);
     draft(id, false); tell(id, "ok", "Saved");
   }).catch(function(){ busy[id] = false; tell(id, "err", "Couldn't save. Check your connection. We'll keep trying."); clearTimeout(timers[id]); timers[id] = setTimeout(function(){ push(id); }, 5000); });
 }
@@ -60,19 +61,24 @@ function render(){
   if (c.logo) document.getElementById("brands").insertAdjacentHTML("beforeend", '<span class="brand-sep" aria-hidden="true"></span><img class="client-logo' + (c.logo_style === "chip" ? " chip" : "") + '" src="' + esc(c.logo) + '" alt="' + esc(c.client) + '">');
   document.getElementById("h1").innerHTML = esc(c.client) + ",<br>tell us about your cities";
   document.getElementById("lede").textContent = "You know things about the cities you deliver to that we can't find online. Your answers help us write city pages that sound like a real local florist, not a national flower website.";
-  app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><p class="progress" id="progress" aria-live="polite"></p><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
-  openCity(S.cities[0].id);
+  app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><p class="progress" id="progress" aria-live="polite"></p><p class="gone" id="gone"></p><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
+  var first = live()[0]; if (first) openCity(first.id); else { tabs(); document.getElementById("city").innerHTML = ""; }
 }
 var showAll = true; // every city shows by default (Ryan, Dec 18). Set false to go back to the first few plus "See all N cities"
 function tabs(){
   var el = document.getElementById("tabs"), long = S.cities.length > SHOW_FIRST + 2 && !showAll;
-  var list = S.cities.filter(function(c, i){ return !long || i < SHOW_FIRST || c.id === S.cur || A(c.id).done || (A(c.id).text || "").trim(); });
+  var list = live().filter(function(c, i){ return !long || i < SHOW_FIRST || c.id === S.cur || A(c.id).done || (A(c.id).text || "").trim(); });
   long = long && list.length < S.cities.length;
   el.innerHTML = list.map(function(c){ return '<button type="button" class="city-tab' + (A(c.id).done ? " is-done" : "") + '" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
     (long ? '<button type="button" class="city-tab add" id="all">See all ' + S.cities.length + " cities</button>" : S.cities.length < MAX_CITIES ? '<button type="button" class="city-tab add" id="add">Add a city</button>' : "");
   el.querySelectorAll("[data-c]").forEach(function(b){ b.addEventListener("click", function(){ openCity(b.dataset.c); }); });
-  var pr = document.getElementById("progress"), done = S.cities.filter(function(c){ return A(c.id).done; }).length;
-  if (pr) pr.textContent = done ? done + " of " + S.cities.length + " cities done" : "Tap a city, tell us what you know, then mark it done.";
+  var pr = document.getElementById("progress"), on = live(), done = on.filter(function(c){ return A(c.id).done; }).length;
+  if (pr) pr.textContent = !on.length ? "You've removed every city. Bring one back below." : done ? done + " of " + on.length + " cities done" : "Tap a city, tell us what you know, then mark it done.";
+  var gone = document.getElementById("gone"), out = S.cities.filter(function(c){ return A(c.id).removed; });
+  if (gone){
+    gone.innerHTML = out.length ? "Removed: " + out.map(function(c){ return esc(say(c.id)) + ' <button type="button" class="link" data-back="' + c.id + '">Bring back</button>'; }).join(" &middot; ") : "";
+    gone.querySelectorAll("[data-back]").forEach(function(b){ b.addEventListener("click", function(){ A(b.dataset.back).removed = false; save(b.dataset.back, true); openCity(b.dataset.back); }); });
+  }
   var add = document.getElementById("add"), all = document.getElementById("all");
   if (all) all.addEventListener("click", function(){ showAll = true; tabs(); });
   if (add) add.addEventListener("click", function(){ var id = "c" + (Math.max.apply(null, S.cities.map(function(c){ return +c.id.slice(1); })) + 1); S.cities.push({ id: id, name: "", names: {} }); openCity(id); });
@@ -109,7 +115,7 @@ function markDone(id){
 // A done button always sits right under the answer
 function quick(){
   var id = S.cur, el = $("#quick"); if (!el) return;
-  var n = esc(say(id)), a = A(id), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
+  var n = esc(say(id)), a = A(id), next = live().filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
   el.innerHTML = a.done
     ? '<div class="qd"><span class="tick">&#10003; ' + n + ' is done</span>' + (next ? '<button type="button" class="btn slim" data-qnext>Next: ' + esc(say(next.id)) + "</button>" : "") + '<button type="button" class="link" data-qreopen>Mark as not done</button></div>'
     : '<button type="button" class="btn done slim" data-qdone>&#10003; I\'m done with ' + n + "</button>";
@@ -119,10 +125,11 @@ function quick(){
   if (r) r.addEventListener("click", function(){ A(id).done = false; save(id, true); tabs(); finish(); });
 }
 function finish(){
-  var id = S.cur, n = esc(say(id)), el = $("#finish"), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
+  var id = S.cur, n = esc(say(id)), el = $("#finish"), next = live().filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
   el.innerHTML = (A(id).done
     ? '<div class="panel good"><h3>' + n + " is done. Thank you!</h3><p>You can still add or change anything.</p>" + (next ? '<button type="button" class="btn" data-next>Go to ' + esc(say(next.id)) + "</button>" : "") + '<div class="redo"><button type="button" class="link" data-reopen>Mark as not done</button><button type="button" class="link" data-restart>Start over</button></div></div>'
     : (erased[id] ? '<div class="panel"><p>Your earlier answer was erased. <button type="button" class="link" data-undo>Bring it back</button></p></div>' : "") + '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
+    '<p class="remove"><button type="button" class="link" data-remove>We don\'t deliver here. Remove ' + n + ' from my list</button></p>' +
     '<p class="small">Please only share names and stories you have permission to use, and tell us about anything we should keep off the website.</p>';
   var d = $("[data-done]", el), x = $("[data-next]", el);
   if (d) d.addEventListener("click", function(){ markDone(id); });
@@ -134,6 +141,13 @@ function finish(){
     if (!rs.dataset.sure && A(id).text.trim()){ rs.dataset.sure = "1"; rs.textContent = "Tap again to erase your answer"; setTimeout(function(){ if (rs.isConnected){ delete rs.dataset.sure; rs.textContent = "Start over"; } }, 5000); return; }
     erased[id] = A(id).text; A(id).done = false; setText(id, ""); S.voice[id] = ""; S.unsure[id] = []; save(id, true); tabs(); voice(); finish();
     document.getElementById("tabs").scrollIntoView({ block: "start" });
+  });
+  var rm = $("[data-remove]", el);
+  if (rm) rm.addEventListener("click", function(){
+    if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
+    if (!rm.dataset.sure){ rm.dataset.sure = "1"; rm.textContent = "Tap again to remove " + say(id); setTimeout(function(){ if (rm.isConnected){ delete rm.dataset.sure; rm.textContent = "We don't deliver here. Remove " + say(id) + " from my list"; } }, 5000); return; }
+    A(id).removed = true; save(id, true);
+    var to = live()[0]; if (to) openCity(to.id, true); else { S.cur = ""; tabs(); document.getElementById("city").innerHTML = ""; document.getElementById("tabs").scrollIntoView({ block: "start" }); }
   });
   if (un) un.addEventListener("click", function(){ setText(id, [erased[id], A(id).text.trim()].filter(String).join("\n\n")); delete erased[id]; save(id, true); voice(); finish(); });
 }
@@ -225,7 +239,7 @@ backend.load().then(function(r){
   S.cities.forEach(function(c){
     var a = A(c.id), d = null; a.base = a.text;
     try { d = JSON.parse(localStorage.getItem("fq." + backend.token + "." + c.id)); } catch (e) {}
-    if (d && typeof d.text === "string"){ a.base = d.base || ""; a.text = d.text; a.name = d.name; a.done = d.done; a.resend = true; } // typed before, but never reached us
+    if (d && typeof d.text === "string"){ a.base = d.base || ""; a.text = d.text; a.name = d.name; a.done = d.done; a.removed = !!d.removed; a.resend = true; } // typed before, but never reached us
   });
   render();
   S.cities.forEach(function(c){ if (A(c.id).resend) save(c.id, true); });

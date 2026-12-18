@@ -13,7 +13,7 @@ function base64(blob){ return new Promise(function(ok, no){ var f = new FileRead
 window.TWM_BACKEND = {
   token: token,
   load: function(){ return fetch(URL_ + "?t=" + encodeURIComponent(token)).then(json); },
-  save: function(city, a){ return post({ action: "save", city: city, name: a.name, text: a.text, done: a.done, base: a.base }); },
+  save: function(city, a){ return post({ action: "save", city: city, name: a.name, text: a.text, done: a.done, removed: !!a.removed, base: a.base }); },
   upload: function(city, rid, blob){ return base64(blob).then(function(d){ return post({ action: "upload", city: city, rid: rid, data: d }); }).then(function(r){ return r.key; }); },
   transcribe: function(key){ return post({ action: "transcribe", key: key }); }
 };
