@@ -60,7 +60,7 @@ function render(){
   if (c.logo) document.getElementById("brands").insertAdjacentHTML("beforeend", '<span class="brand-sep" aria-hidden="true"></span><img class="client-logo' + (c.logo_style === "chip" ? " chip" : "") + '" src="' + esc(c.logo) + '" alt="' + esc(c.client) + '">');
   document.getElementById("h1").innerHTML = esc(c.client) + ",<br>tell us about your cities";
   document.getElementById("lede").textContent = "You know things about the cities you deliver to that we can't find online. Your answers help us write city pages that sound like a real local florist, not a national flower website.";
-  app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
+  app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><p class="progress" id="progress" aria-live="polite"></p><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
   openCity(S.cities[0].id);
 }
 var showAll = true; // every city shows by default (Ryan, Dec 18). Set false to go back to the first few plus "See all N cities"
@@ -68,9 +68,11 @@ function tabs(){
   var el = document.getElementById("tabs"), long = S.cities.length > SHOW_FIRST + 2 && !showAll;
   var list = S.cities.filter(function(c, i){ return !long || i < SHOW_FIRST || c.id === S.cur || A(c.id).done || (A(c.id).text || "").trim(); });
   long = long && list.length < S.cities.length;
-  el.innerHTML = list.map(function(c){ return '<button type="button" class="city-tab" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
+  el.innerHTML = list.map(function(c){ return '<button type="button" class="city-tab' + (A(c.id).done ? " is-done" : "") + '" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
     (long ? '<button type="button" class="city-tab add" id="all">See all ' + S.cities.length + " cities</button>" : S.cities.length < MAX_CITIES ? '<button type="button" class="city-tab add" id="add">Add a city</button>' : "");
   el.querySelectorAll("[data-c]").forEach(function(b){ b.addEventListener("click", function(){ openCity(b.dataset.c); }); });
+  var pr = document.getElementById("progress"), done = S.cities.filter(function(c){ return A(c.id).done; }).length;
+  if (pr) pr.textContent = done ? done + " of " + S.cities.length + " cities done" : "Tap a city, tell us what you know, then mark it done.";
   var add = document.getElementById("add"), all = document.getElementById("all");
   if (all) all.addEventListener("click", function(){ showAll = true; tabs(); });
   if (add) add.addEventListener("click", function(){ var id = "c" + (Math.max.apply(null, S.cities.map(function(c){ return +c.id.slice(1); })) + 1); S.cities.push({ id: id, name: "", names: {} }); openCity(id); });
@@ -104,14 +106,13 @@ function markDone(id){
   if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
   A(id).done = true; delete erased[id]; save(id, true); tabs(); finish();
 }
-// A done button right under the answer, once there is something to finish
+// A done button always sits right under the answer
 function quick(){
   var id = S.cur, el = $("#quick"); if (!el) return;
   var n = esc(say(id)), a = A(id), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
-  var has = (a.text || "").trim() || a.recordings;
   el.innerHTML = a.done
     ? '<div class="qd"><span class="tick">&#10003; ' + n + ' is done</span>' + (next ? '<button type="button" class="btn slim" data-qnext>Next: ' + esc(say(next.id)) + "</button>" : "") + '<button type="button" class="link" data-qreopen>Mark as not done</button></div>'
-    : has ? '<button type="button" class="btn done slim" data-qdone>&#10003; I\'m done with ' + n + "</button>" : "";
+    : '<button type="button" class="btn done slim" data-qdone>&#10003; I\'m done with ' + n + "</button>";
   var q = $("[data-qdone]", el), x = $("[data-qnext]", el), r = $("[data-qreopen]", el);
   if (q) q.addEventListener("click", function(){ markDone(id); });
   if (x) x.addEventListener("click", function(){ openCity(next.id, true); });
